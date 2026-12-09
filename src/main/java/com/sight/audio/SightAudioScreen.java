@@ -1,5 +1,6 @@
 package com.sight.audio;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import com.sight.audio.wasapi.AudioSession;
 import com.sight.audio.wasapi.SessionLister;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -7,7 +8,6 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -254,6 +254,7 @@ public final class SightAudioScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+
         glassPanel(g, x0, y0, x0 + PANEL_W, y0 + PANEL_H);
 
         g.text(font, "Sight Audio · 分享我电脑上的声音", x0 + 10, y0 + 8, C_TITLE);
@@ -452,12 +453,22 @@ public final class SightAudioScreen extends Screen {
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        if (event.button() != 0) {
+        // 🔴🔴 26.3 的鼠标左键编号是 **1**，不是 GLFW 的 0（12-09 21:2x 实测：每次点击都打
+        //    `btn=1`，而按旧判据 `btn != 0 → return super` 全部被静默吞掉 ⇒ 面板能开、
+        //    hover 会变色、但点任何按钮都没反应，CLIENT 日志里连我们自己的方法都进不来调用日志）。
+        //    判据必须同时接受 0 和 1：0 兼容旧路径/其它映射，1 是 26.3 的真实值。
+        int btn = event.button();
+        if (btn != 0 && btn != 1) {
             return super.mouseClicked(event, doubleClick);
         }
-        double mx = event.x();
-        double my = event.y();
+        if (handleClick(event.x(), event.y(), doubleClick)) {
+            return true;
+        }
+        return super.mouseClicked(event, doubleClick);
+    }
 
+    /** 命中判定与动作执行（mouseClicked 与 tick 轮询两条通道共用）。 */
+    private boolean handleClick(double mx, double my, boolean doubleClick) {
         if (inRect(mx, my, startX, btnY, START_W, BTN_H)) {
             toggleShare();
             return true;
@@ -483,7 +494,7 @@ public final class SightAudioScreen extends Screen {
             }
             return true;
         }
-        return super.mouseClicked(event, doubleClick);
+        return false;
     }
 
     @Override
@@ -517,16 +528,20 @@ public final class SightAudioScreen extends Screen {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (event.key() == GLFW.GLFW_KEY_ESCAPE || event.key() == GLFW.GLFW_KEY_F9) {
+        // 🔴 26.3 起统一用 InputConstants.KEY_*：原来这里写的是 GLFW.GLFW_KEY_*，
+        //    26.3 的编译类路径里不再解析 org.lwjgl.glfw.GLFW（11 个「找不到符号」就是这么来的）。
+        //    ⚠️ 小键盘回车（GLFW 335）在 InputConstants 里没有公开常量，26.3 只保留 KEY_RETURN
+        //    ⇒ 小键盘回车不再触发「开始/停止」，主键盘回车与 F10 照旧。
+        if (event.key() == InputConstants.KEY_ESCAPE || event.key() == InputConstants.KEY_F9) {
             // 面板开着时热键轮询是关掉的，所以 F9 关闭要在这里接
             onClose();
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_F10) {
+        if (event.key() == InputConstants.KEY_F10) {
             toggleShare();
             return true;
         }
-        if (event.key() == GLFW.GLFW_KEY_ENTER || event.key() == GLFW.GLFW_KEY_KP_ENTER) {
+        if (event.key() == InputConstants.KEY_RETURN) {
             toggleShare();
             return true;
         }

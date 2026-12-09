@@ -17,7 +17,6 @@ import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.Style;
-import org.lwjgl.glfw.GLFW;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,10 +41,10 @@ public final class SightAudioClient implements ClientModInitializer {
     public static final Logger LOG = LoggerFactory.getLogger("sight-audio");
 
     /** 打开面板。 */
-    private static final int OPEN_KEY = GLFW.GLFW_KEY_F9;
+    private static final int OPEN_KEY = InputConstants.KEY_F9;
 
     /** 快速开关。 */
-    private static final int TOGGLE_KEY = GLFW.GLFW_KEY_F10;
+    private static final int TOGGLE_KEY = InputConstants.KEY_F10;
 
     /** 最近一次聊天天列表，{@code pick <n>} 按下标取。 */
     private static volatile List<AudioSession> lastList = List.of();
@@ -151,13 +150,15 @@ public final class SightAudioClient implements ClientModInitializer {
             return;
         }
 
-        boolean openDown = InputConstants.isKeyDown(window, OPEN_KEY);
+        // 🔴 26.3 把 isKeyDown 的两个参数版本去掉了（26.2 是 isKeyDown(Window,int)），
+        //    现在只接受键码 —— window 仍然用于上面的 isFocused() 判定。
+        boolean openDown = InputConstants.isKeyDown(OPEN_KEY);
         if (openDown && !openKeyWasDown) {
             openScreen();
         }
         openKeyWasDown = openDown;
 
-        boolean toggleDown = InputConstants.isKeyDown(window, TOGGLE_KEY);
+        boolean toggleDown = InputConstants.isKeyDown(TOGGLE_KEY);
         if (toggleDown && !toggleKeyWasDown) {
             if (CaptureManager.isActive()) {
                 CaptureManager.stop();

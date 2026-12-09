@@ -14,10 +14,10 @@
 
 | # | 东西 | 说明 |
 |---|---|---|
-| 1 | Fabric Loader | 装 mod 的前置（26.2 对应版本；**0.18.4 及以上都行**，不用非得最新） |
+| 1 | Fabric Loader | 装 mod 的前置（26.3 对应版本；**0.19.0 及以上都行**，不用非得最新） |
 | 2 | Fabric API | SVC 依赖它，我们也用 |
-| 3 | Simple Voice Chat | `voicechat-fabric-2.6.26.jar` |
-| 4 | **sight-audio**（本 mod） | `sight-audio-0.1.1.jar` |
+| 3 | Simple Voice Chat | `voicechat-fabric-2.6.26+26.3.jar` |
+| 4 | **sight-audio**（本 mod） | `sight-audio-0.1.7.jar` |
 
 四个 jar 丢进 `mods/`，完事。**没有驱动，没有虚拟声卡，没有系统设置。**
 
@@ -145,16 +145,59 @@ python tools/extract-voicechat-api.py /path/to/voicechat-bukkit-2.6.26.jar
 
 # 2) 构建
 ./gradlew build          # Windows 用 gradlew.bat build
-# 产物：build/libs/sight-audio-0.1.1.jar
+# 产物：build/libs/sight-audio-0.1.7.jar
 ```
 
 `libs/voicechat-api.jar` 是 **compileOnly** 依赖：只用来编译，**不打进产物**，
 运行期由玩家客户端装的 Simple Voice Chat 提供。它**不进 git**（第三方代码 + 二进制夹具），
 换机器后重跑一次上面的抽取脚本即可。
 
-`identity-26.2.jar` 是恒等映射夹具，**不是漏配，也不能删** —— 26.2 起 Mojang 取消混淆、
+`identity-26.3.jar` 是恒等映射夹具，**不是漏配，也不能删** —— 26.2 起 Mojang 取消混淆、
 `version json` 里没有 `*_mappings` 条目，而 loom 又要求 mappings 配置非空，
 所以用一份空表的 tiny v2（`tiny 2 0 official named`）顶上。删了构建直接挂。
+
+### 26.2 → 26.3 迁移（0.1.2）
+
+服务器 12-05 升 26.3，客户端 mod 12-09 跟上。26.3 有三处**编译期**不兼容：
+
+| 变更 | 26.2 写法 | 26.3 必须改成 |
+|---|---|---|
+| `InputConstants.isKeyDown` | `isKeyDown(Window, int)` | **`isKeyDown(int)`**（两个参数的版本被删了） |
+| 按键常量 | `GLFW.GLFW_KEY_F9` | **`InputConstants.KEY_F9`**（F10 / ESCAPE / RETURN 同理） |
+| `org.lwjgl.glfw.GLFW` | 编译期可见 | **不再进 compile classpath**（`程序包 org.lwjgl.glfw 不存在`） |
+
+其余三处只是版本号：
+
+| 件 | 26.2 | 26.3 |
+|---|---|---|
+| Minecraft | `26.2` | `26.3` |
+| Fabric API | `0.161.0+26.2` | `0.169.0+26.3` |
+| Fabric Loader | `0.18.4` | **`>=0.19.0`**（`fabric.mod.json` 的 `depends` 只写下限） |
+| SVC 客户端 | `2.6.26`（无 `+26.3` 后缀） | `2.6.26+26.3` |
+
+⚠️ **小键盘回车不再触发「开始/停止」**：`InputConstants` 没有 `KEY_KP_ENTER`，
+26.3 只保留 `KEY_RETURN`。主键盘回车与 F10 照旧。
+
+### 🔴 26.3 的鼠标左键编号是 `1`，不是 `0`
+
+`0.1.7` 修掉的一个隐蔽坑：26.3 的 `MouseButtonInfo.button()` 对**左键返回 `1`**
+（不是 GLFW 的 `GLFW_MOUSE_BUTTON_LEFT = 0`）。
+
+症状极具迷惑性：**面板能开、渲染完整、鼠标悬浮会变色，但点任何按钮都没反应** ——
+因为 `mouseClicked` 首行那句 `if (event.button() != 0) return super.mouseClicked(...)`
+把每次点击都静默吞掉了，方法体一行都不执行，连调试日志都打不出来。
+
+正确判据要**同时接受 0 和 1**：
+
+```java
+int btn = event.button();
+if (btn != 0 && btn != 1) {
+    return super.mouseClicked(event, doubleClick);
+}
+```
+
+⚠️ 排查时别把调试日志写在早退判据**后面**，否则「日志没出来」会被误读成「事件没派发」，
+白绕好几轮。
 
 ### 已知问题：`gradle runClient` 跑不起来（不影响发布）
 
@@ -178,9 +221,9 @@ Namespace (named) does not match current runtime namespace (official)`。
 
 | 文件 | 说明 |
 |---|---|
-| `sight-audio-0.1.1.jar` | 本 mod（**必需**） |
-| `fabric-api-0.161.0+26.2.jar` | Simple Voice Chat 依赖它 |
-| `voicechat-fabric-2.6.26.jar` | Simple Voice Chat（语音通道） |
+| `sight-audio-0.1.7.jar` | 本 mod（**必需**） |
+| `fabric-api-0.169.0+26.3.jar` | Simple Voice Chat 依赖它 |
+| `voicechat-fabric-2.6.26+26.3.jar` | Simple Voice Chat（语音通道） |
 
 三个一起丢进 `.minecraft/mods/`。Fabric Loader 再用官方安装器装一次
 （Loader 塞不进 mods 文件夹，必须走安装器），就能进游戏了。
